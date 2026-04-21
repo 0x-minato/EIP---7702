@@ -7,8 +7,6 @@ The demo focuses on two flows:
 - **Direct authority flow**: the authority EOA sends the transaction itself (`scripts/run-poc.sh`)
 - **Relayer flow**: a relayer pays gas and submits transactions signed by the authority (`scripts/run-relayer-poc.sh`)
 
-> Warning: `src/delegate.sol` explicitly marks this code as vulnerable and unaudited. Treat this as educational PoC code only.
-
 ## What This PoC Demonstrates
 
 At a high level:
@@ -24,6 +22,42 @@ The relayer version extends this by separating:
 
 - **Authority** (signs delegation auth)
 - **Relayer** (submits transaction and pays gas)
+
+## How This Provides Account Abstraction
+
+This PoC gives an EOA account-abstraction-like behavior by moving validation and execution policy into delegated contract logic while preserving the same EOA identity.
+
+Why this qualifies as AA behavior:
+
+- **Intent-based control**: actions are authorized through delegated logic rather than plain EOA transfer semantics.
+- **Programmable policy**: guardian checks in `DelegateContractV2` decide who can execute calls.
+- **Batched programmable execution**: `executeGuardian(Call[])` can run one or many target calls from policy logic.
+- **Gas abstraction path**: in relayer mode, the relayer submits and pays gas while authority still controls delegation approval.
+- **Stable identity**: dApps still see the same authority address (`ALICE`) as the calling account context.
+
+In short, the EOA keeps its address, but gains smart-account-like execution rules through EIP-7702 authorization + delegated code.
+
+### Account Abstraction Flow Diagram
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Authority EOA (Alice)
+    participant R as Relayer (optional)
+    participant C as Ethereum Client
+    participant D as Delegated Logic (DelegateContractV2)
+    participant T as Target dApp (Counter)
+
+    A->>C: Sign 7702 authorization for implementation
+    Note over A,R: In direct flow, Alice is sender.\nIn relayer flow, relayer is sender.
+    R->>C: Submit tx to ALICE with --auth (or Alice submits directly)
+    C->>D: Execute delegated code in authority account context
+    D->>D: Validate policy (guardian/authorization checks)
+    D->>T: call increment() via executeGuardian(Call[])
+    T-->>D: State updated (number += 1)
+    D-->>C: Return success
+    C-->>R: Tx confirmed (gas paid by tx sender)
+```
 
 ## Repository Layout
 
